@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/raw/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.hyper
+*.joblib
+*.twbx
+data_preview.html
+category_profiles.html
+stockout_peaks.html
