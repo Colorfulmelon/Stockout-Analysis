@@ -1,0 +1,138 @@
+{
+  "selected_method": "forest",
+  "feature_sets": {
+    "logistic": "E",
+    "forest": "F"
+  },
+  "numeric_features": {
+    "logistic": [
+      "week_rate",
+      "four_week_rate",
+      "three_day_rate",
+      "log_eligible",
+      "out_share_15",
+      "onset_share_15",
+      "sales_15",
+      "sales_13_15"
+    ],
+    "forest": [
+      "week_rate",
+      "four_week_rate",
+      "three_day_rate",
+      "log_eligible",
+      "out_share_15",
+      "onset_share_15",
+      "sales_15",
+      "sales_13_15",
+      "mean_stockout_hours_06_16"
+    ]
+  },
+  "event_percent": 20,
+  "thresholds": {
+    "last_week": 0.2,
+    "four_weeks": 0.2,
+    "logistic": 0.3926269951251578,
+    "forest": 0.381680117446488
+  },
+  "train_rows": 603863,
+  "train_observed_days": 59,
+  "official_train_end": "2024-06-25",
+  "official_eval_dates": [
+    "2024-06-26",
+    "2024-07-02"
+  ],
+  "eval_normal_days": [
+    "2024-06-26",
+    "2024-06-27",
+    "2024-06-28",
+    "2024-07-01",
+    "2024-07-02"
+  ],
+  "eval_rows": 52830,
+  "common_rows": 46678,
+  "common_comparison": {
+    "last_week": {
+      "rows": 46678,
+      "TP": 2894,
+      "FP": 7070,
+      "FN": 5696,
+      "TN": 31018,
+      "recall": 0.3369033760186263,
+      "precision": 0.2904456041750301,
+      "FPR": 0.18562276832598193
+    },
+    "four_weeks": {
+      "rows": 46678,
+      "TP": 3203,
+      "FP": 8056,
+      "FN": 5387,
+      "TN": 30032,
+      "recall": 0.3728754365541327,
+      "precision": 0.2844835242916778,
+      "FPR": 0.21151018693551774
+    },
+    "logistic": {
+      "rows": 46678,
+      "TP": 2993,
+      "FP": 3791,
+      "FN": 5597,
+      "TN": 34297,
+      "recall": 0.34842840512223516,
+      "precision": 0.44118514150943394,
+      "FPR": 0.09953266120562906
+    },
+    "forest": {
+      "rows": 46678,
+      "TP": 3047,
+      "FP": 2722,
+      "FN": 5543,
+      "TN": 35366,
+      "recall": 0.35471478463329453,
+      "precision": 0.5281677933784018,
+      "FPR": 0.07146607855492544
+    }
+  },
+  "all_available_by_method": {
+    "last_week": {
+      "rows": 46678,
+      "TP": 2894,
+      "FP": 7070,
+      "FN": 5696,
+      "TN": 31018,
+      "recall": 0.3369033760186263,
+      "precision": 0.2904456041750301,
+      "FPR": 0.18562276832598193
+    },
+    "four_weeks": {
+      "rows": 50857,
+      "TP": 3351,
+      "FP": 8802,
+      "FN": 5711,
+      "TN": 32993,
+      "recall": 0.36978591922312953,
+      "precision": 0.27573438657121696,
+      "FPR": 0.2105993539897117
+    },
+    "logistic": {
+      "rows": 52830,
+      "TP": 3074,
+      "FP": 3882,
+      "FN": 6131,
+      "TN": 39743,
+      "recall": 0.33394894079304727,
+      "precision": 0.4419206440483036,
+      "FPR": 0.08898567335243553
+    },
+    "forest": {
+      "rows": 52830,
+      "TP": 3112,
+      "FP": 2789,
+      "FN": 6093,
+      "TN": 40836,
+      "recall": 0.3380771319934818,
+      "precision": 0.5273682426707338,
+      "FPR": 0.06393123209169055
+    }
+  },
+  "replenishment_candidates": 5901
+}

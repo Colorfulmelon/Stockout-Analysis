@@ -2,12 +2,16 @@ __pycache__/
 *.py[cod]
 .venv/
 data/raw/
+data/replenishment_candidates.csv
 *.duckdb
 *.duckdb.wal
 *.parquet
 *.hyper
 *.joblib
 *.twbx
+*.twb
+*.twbr
+data/tableau/01_hourly_public.csv
 data_preview.html
 category_profiles.html
 stockout_peaks.html

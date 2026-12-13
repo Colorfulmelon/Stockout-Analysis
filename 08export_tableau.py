@@ -1,6 +1,6 @@
 """将 DuckDB 清洗结果与最终预测导出为三个 Tableau 数据源。
 
-依赖 duckdb 和 tableauhyperapi。运行 python export_tableau.py。
+依赖 duckdb 和 tableauhyperapi。运行 python 08export_tableau.py。
 """
 
 import json
@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import duckdb
 from tableauhyperapi import Connection, CreateMode, HyperProcess, Telemetry, escape_string_literal
 
-from clean_data import OUTPUT
+OUTPUT = Path(__file__).resolve().parent / "data" / "cleaned.duckdb"
 
 
 DEST = OUTPUT.parent / "tableau"
@@ -38,7 +38,7 @@ def export(db, hyper, stage, name, query, checks):
 
 def main():
     DEST.mkdir(parents=True, exist_ok=True)
-    report = json.loads((OUTPUT.parent / "final_logistic_20pct.json").read_text(encoding="utf-8"))
+    report = json.loads((OUTPUT.parent / "final_eval_20pct.json").read_text(encoding="utf-8"))
     with TemporaryDirectory(dir=DEST) as tmp, duckdb.connect(str(OUTPUT), read_only=True) as db:
         stage = Path(tmp)
         db.execute("""CREATE TEMP VIEW ordinary AS
@@ -76,15 +76,15 @@ def main():
             n, replay = export(db, hyper, stage, "03_alert_replay", """
                 SELECT dt::DATE AS "日期", city_id::INTEGER AS "城市编号", store_id::INTEGER AS "门店编号",
                     category::INTEGER AS "一级品类编号", n::INTEGER AS "候选SKU数", y::INTEGER AS "实际新缺货SKU数",
-                    event AS "实际品类事件", logistic_probability AS "模型事件概率",
+                    event AS "实际品类事件", selected_probability AS "模型事件概率",
                     week_rate AS "上周同期缺货率", four_week_rate AS "四周同期缺货率",
-                    alert_logistic AS "模型告警", alert_last_week AS "上周规则告警",
+                    alert_selected AS "模型告警", alert_last_week AS "上周规则告警",
                     alert_four_weeks AS "四周规则告警",
                     (week_rate IS NOT NULL AND four_week_rate IS NOT NULL) AS "三方可比"
                 FROM predictions""",
                 '''sum(CASE WHEN "三方可比" THEN 1 ELSE 0 END),
                    sum(CASE WHEN "三方可比" AND "模型告警" AND NOT "实际品类事件" THEN 1 ELSE 0 END)''')
-            if (n, *replay) != (report["eval_rows"], report["common_rows"], report["common_comparison"]["logistic"]["FP"]):
+            if (n, *replay) != (report["eval_rows"], report["common_rows"], report["common_comparison"][report["selected_method"]]["FP"]):
                 raise ValueError("预警回放与最终验证报告不一致")
         for path in stage.glob("*.hyper"):
             path.replace(DEST / path.name)

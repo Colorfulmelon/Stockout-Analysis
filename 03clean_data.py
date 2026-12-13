@@ -1,18 +1,19 @@
-"""清洗 FreshRetailNet-50K。运行 python -m pip install duckdb 后执行 python clean_data.py。
+"""清洗 FreshRetailNet-50K。运行 python -m pip install duckdb 后执行 python 03clean_data.py。
 
-输出 data/cleaned.duckdb，内含 train、eval、product_categories、quality_report
-以及 sku_sales_p99（仅根据训练集计算）。原始 Parquet 用作只读输入。
+先用 02inspect_data.py 检查原始数据。清洗结果写入 data/cleaned.duckdb。
 """
+
+from importlib import import_module
 
 import duckdb
 
-from download_data import RAW
+RAW = import_module("01download_data").RAW
 
 
 OUTPUT = RAW.parent / "cleaned.duckdb"
 CATEGORIES = ["management_group_id", "first_category_id", "second_category_id", "third_category_id"]
 KEY = "store_id, product_id, dt"
-MEASURES = ["sale_amount", "discount", "precpt", "avg_temperature", "avg_humidity", "avg_wind_level"]
+MEASURES = ["discount", "precpt", "avg_temperature", "avg_humidity", "avg_wind_level"]
 
 
 def first_row(db, sql):
@@ -30,11 +31,10 @@ def require_zero(counts, source):
         raise ValueError(f"{source} 校验未通过（计数可能重叠）：{failures}")
 
 
-def validate_rows(db, source, columns):
-    # 标量和整列数组缺失，与数组内部的空元素分别计数。
-    checks = {f"missing.{c}": f"{c} IS NULL" for c in columns}
-    checks.update({f"nonfinite.{c}": f"NOT isfinite({c})" for c in MEASURES})
-    nonnegative = ["city_id", "store_id", "product_id", *CATEGORIES, "sale_amount",
+def validate_ranges(db, source):
+    # 这里只检查 02inspect_data.py 尚未覆盖的范围和格式。
+    checks = {f"nonfinite.{c}": f"NOT isfinite({c})" for c in MEASURES}
+    nonnegative = ["city_id", "store_id", "product_id", *CATEGORIES,
                    "discount", "precpt", "avg_wind_level"]
     checks.update({f"negative.{c}": f"{c} < 0" for c in nonnegative})
     checks.update({
@@ -45,14 +45,7 @@ def validate_rows(db, source, columns):
         "invalid.activity": "activity_flag NOT IN (0, 1)",
         "negative.hourly_sales": "list_min(hours_sale) < 0",
         "nonfinite.hourly_sales": "len(list_filter(hours_sale, lambda x: NOT isfinite(x))) > 0",
-        "invalid.hourly_stock": "len(list_filter(hours_stock_status, lambda x: x NOT IN (0, 1))) > 0",
-        # DuckDB 的列表下标从 1 起，闭区间 [7:22] 对应 06:00 至 22:00 前。
-        "inconsistent.stock_count": "list_sum(hours_stock_status[7:22]) <> stock_hour6_22_cnt",
-        "inconsistent.sales_total": "abs(list_sum(hours_sale) - sale_amount) > 1e-8 * greatest(1, abs(sale_amount))",
     })
-    for col in ("hours_sale", "hours_stock_status"):
-        checks[f"wrong_length.{col}"] = f"len({col}) <> 24"
-        checks[f"missing_element.{col}"] = f"list_count({col}) <> len({col})"
     counts = count_checks(db, source, checks)
     require_zero(counts, source)
     return counts
@@ -62,8 +55,7 @@ def clean_split(db, split, report):
     source = f"raw_{split}"
     path = RAW / f"{split}.parquet"
     db.read_parquet(str(path)).create_view(source, replace=True)
-    columns = [row[0] for row in db.execute(f"DESCRIBE {source}").fetchall()]
-    counts = validate_rows(db, source, columns)
+    counts = validate_ranges(db, source)
     rows, keys = first_row(db, f"SELECT count(*), count(DISTINCT ({KEY})) FROM {source}")
     clean_source = source
     if rows > keys:
@@ -78,10 +70,15 @@ def clean_split(db, split, report):
         "removed.discount_zero": "discount = 0",
         "removed.discount_above_one": "discount > 1",
     })
+    # 折扣异常的记录整行排除，品类映射也只使用保留的记录。
+    db.execute(f"""
+        CREATE TEMP VIEW valid_{split} AS
+        SELECT * FROM {clean_source} WHERE discount > 0 AND discount <= 1
+    """)
     db.execute(f"""
         CREATE OR REPLACE TABLE {split} AS
         SELECT * EXCLUDE ({excluded}) REPLACE (CAST(dt AS DATE) AS dt)
-        FROM {clean_source} WHERE discount > 0 AND discount <= 1
+        FROM valid_{split}
     """)
     clean_rows = first_row(db, f"SELECT count(*) FROM {split}")[0]
     if clean_rows + sum(discount_removals.values()) != keys:
@@ -113,28 +110,18 @@ def main():
         fields = ", ".join(["product_id", *CATEGORIES])
         db.execute(f"""
             CREATE OR REPLACE TABLE product_categories AS
-            SELECT {fields} FROM raw_train UNION SELECT {fields} FROM raw_eval
+            SELECT {fields} FROM valid_train UNION SELECT {fields} FROM valid_eval
         """)
         products, paths = first_row(db, "SELECT count(DISTINCT product_id), count(*) FROM product_categories")
         require_zero({"extra_category_paths": paths - products}, "product_categories")
         report.append(("all", "products_with_category_path", products))
-        # 上尾只用于定位待复核记录，保留原销量。相同 SKU 的门店和日期共享一个训练期阈值。
-        db.execute("""
-            CREATE OR REPLACE TABLE sku_sales_p99 AS
-            SELECT product_id, quantile_cont(sale_amount, 0.99) AS p99
-            FROM train GROUP BY product_id
-        """)
-        for split in ("train", "eval"):
-            high, unknown = first_row(db, f"""
-                SELECT count(*) FILTER (WHERE sale_amount > p99), count(*) FILTER (WHERE p99 IS NULL)
-                FROM {split} LEFT JOIN sku_sales_p99 USING (product_id)
-            """)
-            report.extend([(split, "review.sales_above_sku_train_p99", high),
-                           (split, "review.no_sku_train_threshold", unknown)])
+        # 兼容旧数据库，移除已停用的销量阈值表。
+        db.execute("DROP TABLE IF EXISTS sku_sales_p99")
         db.execute("CREATE OR REPLACE TABLE quality_report (split VARCHAR, metric VARCHAR, value BIGINT)")
         db.executemany("INSERT INTO quality_report VALUES (?, ?, ?)", report)
         # 输入视图只用于当前清洗，交付的数据库可以独立移动。
         for split in ("train", "eval"):
+            db.execute(f"DROP VIEW valid_{split}")
             db.execute(f"DROP VIEW IF EXISTS dedup_{split}")
             db.execute(f"DROP VIEW raw_{split}")
         db.execute("COMMIT")
